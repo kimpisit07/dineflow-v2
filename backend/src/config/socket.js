@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { corsOrigin } from './cors.js';
 
 /**
  * จัดการ Socket.IO แบบรวมศูนย์
@@ -13,10 +14,7 @@ let io = null;
 
 export function initSocket(httpServer) {
   io = new Server(httpServer, {
-    cors: {
-      origin: process.env.CLIENT_URL || '*',
-      credentials: true,
-    },
+    cors: { origin: corsOrigin, credentials: true },
   });
 
   io.on('connection', (socket) => {

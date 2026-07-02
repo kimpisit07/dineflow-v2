@@ -6,6 +6,7 @@ import morgan from 'morgan';
 
 import connectDB from './src/config/db.js';
 import { initSocket } from './src/config/socket.js';
+import { corsOrigin } from './src/config/cors.js';
 import { errorHandler, notFound } from './src/middleware/errorHandler.js';
 
 import authRoutes from './src/routes/authRoutes.js';
@@ -23,12 +24,7 @@ const app = express();
 
 // ── Global Middleware ──────────────────────────────────────────
 app.use(express.json()); // อ่าน JSON body
-app.use(
-  cors({
-    origin: process.env.CLIENT_URL || '*',
-    credentials: true,
-  })
-);
+app.use(cors({ origin: corsOrigin, credentials: true }));
 
 // log request ตอน development
 if (process.env.NODE_ENV !== 'production') {
