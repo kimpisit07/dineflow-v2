@@ -1,0 +1,24 @@
+# Render Blueprint — deploy Backend อัตโนมัติ (ฟรี)
+# วิธีใช้: ที่ Render กด "New +" → "Blueprint" → เลือก repo นี้
+# แล้วไปกรอกค่า env (MONGO_URI, JWT_SECRET, CLIENT_URL) ในหน้า Dashboard
+services:
+  - type: web
+    name: dineflow-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: MONGO_URI
+        sync: false # กรอกเองใน Dashboard (เป็นความลับ)
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CLIENT_URL
+        sync: false # ใส่ URL ของ frontend ที่ deploy บน Vercel
