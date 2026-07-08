@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   ClipboardList,
@@ -10,10 +10,17 @@ import {
   Menu as MenuIcon,
   X,
   ExternalLink,
+  Bell,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
+
 import { useAuth } from '../../context/AuthContext.jsx';
-import { brand } from '../../config/brand.js';
+import { brand, applyDocumentTitle } from '../../config/brand.js';
+import { formatPrice } from '../../utils/format.js';
+import { playOrderChime, unlockAudio } from '../../utils/notifySound.js';
+import socket from '../../api/socket.js';
 import Logo from '../common/Logo.jsx';
+import SoundToggle from './SoundToggle.jsx';
 
 const NAV = [
   { to: '/admin/dashboard', label: 'ภาพรวม', icon: LayoutDashboard },
@@ -26,7 +33,96 @@ const NAV = [
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // จำนวนออเดอร์ใหม่ที่ยังไม่ได้เปิดดู (โชว์เป็น badge สีแดงบนเมนู "ออเดอร์")
+  const [newOrderCount, setNewOrderCount] = useState(0);
+  const onOrdersPage = location.pathname === '/admin/orders';
+  const onOrdersPageRef = useRef(onOrdersPage);
+  onOrdersPageRef.current = onOrdersPage;
+
+  // เข้าหน้าออเดอร์เมื่อไหร่ = อ่านแล้ว → เคลียร์ badge
+  useEffect(() => {
+    if (onOrdersPage) setNewOrderCount(0);
+  }, [onOrdersPage]);
+
+  /**
+   * 🔔 ศูนย์แจ้งเตือนออเดอร์ใหม่ประจำหลังบ้าน (ทำงานทุกหน้าใน /admin)
+   * เมื่อมีออเดอร์ใหม่: เล่นเสียง + โชว์การ์ดแจ้งเตือน + นับ badge
+   */
+  useEffect(() => {
+    const joinAdmin = () => socket.emit('join:admin');
+
+    const showOrderToast = (order) =>
+      toast.custom(
+        (t) => (
+          <div
+            className={`${
+              t.visible ? 'animate-fade-in-up' : 'opacity-0'
+            } pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-brand-200 bg-white p-4 shadow-card-hover`}
+          >
+            <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
+              <Bell className="h-5 w-5" />
+              <span className="absolute -right-1 -top-1 flex h-3 w-3">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-75" />
+                <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-500" />
+              </span>
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-ink-900">ออเดอร์ใหม่ • โต๊ะ {order.tableNumber}</p>
+              <p className="truncate text-xs text-ink-500">
+                {order.items?.length ?? 0} รายการ • {formatPrice(order.totalPrice)}
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                toast.dismiss(t.id);
+                navigate('/admin/orders');
+              }}
+              className="btn-primary flex-shrink-0 px-3 py-1.5 text-xs"
+            >
+              ดูออเดอร์
+            </button>
+          </div>
+        ),
+        { duration: 6000 }
+      );
+
+    const onNewOrder = (order) => {
+      playOrderChime();
+      showOrderToast(order);
+      if (!onOrdersPageRef.current) setNewOrderCount((c) => c + 1);
+    };
+
+    joinAdmin(); // เข้าห้อง admin
+    socket.on('connect', joinAdmin); // เข้าห้องใหม่ทุกครั้งที่ reconnect
+    socket.on('order:new', onNewOrder);
+
+    // ปลดล็อกเสียงทันทีที่ผู้ใช้มี interaction แรก (นโยบาย autoplay ของเบราว์เซอร์)
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+
+    return () => {
+      socket.off('connect', joinAdmin);
+      socket.off('order:new', onNewOrder);
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // สลับไปแท็บอื่นอยู่? → กะพริบชื่อแท็บบอกจำนวนออเดอร์ใหม่ กลับมาแล้วคืนค่าเดิม
+  useEffect(() => {
+    if (newOrderCount > 0 && document.hidden) {
+      document.title = `(${newOrderCount}) 🔔 ออเดอร์ใหม่ — ${brand.name}`;
+    }
+    const onVisible = () => {
+      if (!document.hidden) applyDocumentTitle();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [newOrderCount]);
 
   const handleLogout = () => {
     logout();
@@ -57,12 +153,19 @@ export default function AdminLayout() {
           >
             <item.icon className="h-5 w-5" />
             {item.label}
+            {/* badge ออเดอร์ใหม่ที่ยังไม่ได้เปิดดู */}
+            {item.to === '/admin/orders' && newOrderCount > 0 && (
+              <span className="ml-auto flex h-5 min-w-[20px] animate-pulse items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">
+                {newOrderCount}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>
 
-      {/* ลิงก์เปิดหน้าลูกค้า + ผู้ใช้ + ออกจากระบบ */}
+      {/* เสียงแจ้งเตือน + ลิงก์เปิดหน้าลูกค้า + ผู้ใช้ + ออกจากระบบ */}
       <div className="border-t border-stone-100 p-3">
+        <SoundToggle />
         <a
           href="/menu?table=1"
           target="_blank"
@@ -121,6 +224,22 @@ export default function AdminLayout() {
             <MenuIcon className="h-6 w-6 text-ink-700" />
           </button>
           <span className="font-bold text-ink-900">{brand.name}</span>
+          <div className="ml-auto flex items-center gap-1">
+            {/* กระดิ่ง + จำนวนออเดอร์ใหม่ (กดแล้วไปหน้าออเดอร์) */}
+            {newOrderCount > 0 && (
+              <NavLink
+                to="/admin/orders"
+                className="relative flex h-9 w-9 items-center justify-center rounded-lg text-brand-600 hover:bg-brand-50"
+                aria-label={`ออเดอร์ใหม่ ${newOrderCount} รายการ`}
+              >
+                <Bell className="h-5 w-5" />
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                  {newOrderCount}
+                </span>
+              </NavLink>
+            )}
+            <SoundToggle compact />
+          </div>
         </header>
 
         <main className="p-5 md:p-8">

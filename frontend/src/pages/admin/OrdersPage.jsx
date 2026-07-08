@@ -58,10 +58,9 @@ export default function OrdersPage() {
     fetchOrders(true);
 
     const joinAdmin = () => socket.emit('join:admin');
-    const onNewOrder = (order) => {
-      toast.success(`🔔 ออเดอร์ใหม่จากโต๊ะ ${order.tableNumber}!`);
-      fetchOrders(false);
-    };
+    // เสียง + การ์ดแจ้งเตือนออเดอร์ใหม่อยู่ที่ AdminLayout (ดังทุกหน้าหลังบ้าน)
+    // หน้านี้แค่รีเฟรชรายการให้ออเดอร์ใหม่โผล่ทันที
+    const onNewOrder = () => fetchOrders(false);
     const onUpdate = () => fetchOrders(false);
 
     joinAdmin(); // เข้าห้อง admin

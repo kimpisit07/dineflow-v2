@@ -25,3 +25,6 @@ Thumbs.db
 
 # Claude local
 .claude/
+
+# เอกสารเสนอราคา (มีข้อมูลส่วนตัว/ราคา ไม่ควรขึ้น public repo)
+quotation/
